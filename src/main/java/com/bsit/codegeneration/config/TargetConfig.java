@@ -7,56 +7,92 @@ public class TargetConfig {
     private String daoPackage;
     private String mapperPackage;
     private String repositoryPackage;
+    private String servicePackage = "service"; // NEW
+    private String entityPackage = "entity";   // NEW
     private boolean overwrite;
     private boolean formatSource;
-	public String getBasePackage() {
-		return basePackage;
-	}
-	public void setBasePackage(String basePackage) {
-		this.basePackage = basePackage;
-	}
-	public String getOutputDirectory() {
-		return outputDirectory;
-	}
-	public void setOutputDirectory(String outputDirectory) {
-		this.outputDirectory = outputDirectory;
-	}
-	public String getRecordPackage() {
-		return recordPackage;
-	}
-	public void setRecordPackage(String recordPackage) {
-		this.recordPackage = recordPackage;
-	}
-	public String getDaoPackage() {
-		return daoPackage;
-	}
-	public void setDaoPackage(String daoPackage) {
-		this.daoPackage = daoPackage;
-	}
-	public String getMapperPackage() {
-		return mapperPackage;
-	}
-	public void setMapperPackage(String mapperPackage) {
-		this.mapperPackage = mapperPackage;
-	}
-	public String getRepositoryPackage() {
-		return repositoryPackage;
-	}
-	public void setRepositoryPackage(String repositoryPackage) {
-		this.repositoryPackage = repositoryPackage;
-	}
-	public boolean isOverwrite() {
-		return overwrite;
-	}
-	public void setOverwrite(boolean overwrite) {
-		this.overwrite = overwrite;
-	}
-	public boolean isFormatSource() {
-		return formatSource;
-	}
-	public void setFormatSource(boolean formatSource) {
-		this.formatSource = formatSource;
-	}
 
-    
+    // Default constructor
+    public TargetConfig() {}
+
+    // Getters and Setters
+    public String getBasePackage() {
+        return basePackage;
+    }
+
+    public void setBasePackage(String basePackage) {
+        this.basePackage = basePackage;
+    }
+
+    public String getOutputDirectory() {
+        return outputDirectory;
+    }
+
+    public void setOutputDirectory(String outputDirectory) {
+        this.outputDirectory = outputDirectory;
+    }
+
+    public String getRecordPackage() {
+        return recordPackage;
+    }
+
+    public void setRecordPackage(String recordPackage) {
+        this.recordPackage = recordPackage;
+    }
+
+    public String getDaoPackage() {
+        return daoPackage;
+    }
+
+    public void setDaoPackage(String daoPackage) {
+        this.daoPackage = daoPackage;
+    }
+
+    public String getMapperPackage() {
+        return mapperPackage;
+    }
+
+    public void setMapperPackage(String mapperPackage) {
+        this.mapperPackage = mapperPackage;
+    }
+
+    public String getRepositoryPackage() {
+        return repositoryPackage;
+    }
+
+    public void setRepositoryPackage(String repositoryPackage) {
+        this.repositoryPackage = repositoryPackage;
+    }
+
+    public String getServicePackage() { // NEW
+        return servicePackage;
+    }
+
+    public void setServicePackage(String servicePackage) { // NEW
+        this.servicePackage = servicePackage;
+    }
+
+    public String getEntityPackage() { // NEW
+        return entityPackage;
+    }
+
+    public void setEntityPackage(String entityPackage) { // NEW
+        this.entityPackage = entityPackage;
+    }
+
+    public boolean isOverwrite() {
+        return overwrite;
+    }
+
+    public void setOverwrite(boolean overwrite) {
+        this.overwrite = overwrite;
+    }
+
+    public boolean isFormatSource() {
+        return formatSource;
+    }
+
+    public void setFormatSource(boolean formatSource) {
+        this.formatSource = formatSource;
+    }
 }

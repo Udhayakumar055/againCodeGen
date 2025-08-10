@@ -2,12 +2,12 @@ generator:
   name: "CustomCodeGen"
 
   database:
-    dialect: "MySQL"
-    driver: "com.mysql.cj.jdbc.Driver"
-    url: "jdbc:mysql://localhost:3306/seminarhallbookingdb"
-    user: "root"
+    dialect: "PostgreSQL"
+    driver: "org.postgresql.Driver"
+    url: "jdbc:postgresql://localhost:5432/postgres"
+    user: "postgres"
     password: "root"
-    schema: "test"
+    schema: "public"
     includes:
       - ".*"
     excludes:
@@ -68,19 +68,30 @@ generator:
 
   dao:
     generate: true
-    style: "spring-jdbc"
+    style: "jdbi"  # Changed from "spring-jdbc" to "jdbi"
     use-named-parameters: true
     generate-crud: true
-    generate-batch-ops: true
-    generate-pagination-support: true
+    generate-batch-ops: false
+    generate-pagination-support: false
     generate-soft-delete-support: false
-    base-class: "BaseRepository"
+    base-class: null
+
+  service: # NEW SERVICE CONFIGURATION
+    generate: true
+    package-name: "service"
+    generate-transactions: true
+    generate-relationship-methods: true
+    generate-validation: true
+    generate-error-handling: true
+    base-service-class: null
+    generate-complex-queries: false
+    generate-bulk-operations: false
 
   mapper:
     generate: true
     use-row-mapper: true
     use-resultset-mapper: false
-    mapper-style: "spring"
+    mapper-style: "jdbi"  # Changed from "spring" to "jdbi"
     map-nulls-explicitly: true
     null-handling-strategy: "default"
 
@@ -98,7 +109,7 @@ generator:
       - db-type: "jsonb"
         java-type: "java.util.Map<String, Object>"
       - db-type: "timestamp"
-        java-type: "java.time.LocalDateTime"
+        java-type: "java.sql.Timestamp"  # Changed to sql.Timestamp for JDBI compatibility
 
   sql-templates:
     enabled: false

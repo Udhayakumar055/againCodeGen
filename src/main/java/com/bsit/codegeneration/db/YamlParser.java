@@ -24,9 +24,10 @@ public class YamlParser {
             DaoConfig daoConfig = generator.getDao();
             MapperConfig mapperConfig = generator.getMapper();
             RepositoryConfig repositoryConfig = generator.getRepository();
+            ServiceConfig serviceConfig = generator.getService(); // NEW
 
-            DbReader.readDatabase(dbConfig, targetConfig, dtoConfig, recordConfig, daoConfig, mapperConfig, repositoryConfig);
-            
+            DbReader.readDatabase(dbConfig, targetConfig, dtoConfig, recordConfig, 
+                                 daoConfig, mapperConfig, repositoryConfig, serviceConfig); // Updated call
 
             System.out.println(" Code generation completed successfully");
         }

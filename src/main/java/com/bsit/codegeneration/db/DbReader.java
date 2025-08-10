@@ -9,6 +9,7 @@ import com.bsit.codegeneration.generator.DtoGenerator;
 import com.bsit.codegeneration.generator.MapperGenerator;
 import com.bsit.codegeneration.generator.RecordGenerator;
 import com.bsit.codegeneration.generator.RepositoryGenerator;
+import com.bsit.codegeneration.generator.ServiceGenerator;
 import com.bsit.codegeneration.util.Relationship;
 import com.bsit.codegeneration.util.Relationship.Type;
 
@@ -20,7 +21,8 @@ public class DbReader {
                                     RecordConfig recordConfig,
                                     DaoConfig daoConfig,
                                     MapperConfig mapperConfig,
-                                    RepositoryConfig repositoryConfig) throws Exception {
+                                    RepositoryConfig repositoryConfig,
+                                    ServiceConfig serviceConfig) throws Exception { // Added ServiceConfig
 
         Class.forName(dbConfig.getDriver());
 
@@ -55,25 +57,37 @@ public class DbReader {
                 List<Relationship> reverseRelationships = dtoConfig.isIncludeReverseRelationships()
                         ? getReverseRelationships(metaData, schema, tableName) : Collections.emptyList();
 
+                // Generate DTOs and Records (existing code)
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (dtoConfig.isGenerate()) {
                         DtoGenerator.generateDto(tableName, columns, dbConfig, target, dtoConfig, relationships, reverseRelationships);
                     }
-                    
+                }
+                
+                try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (recordConfig.isGenerate()) {
-                        RecordGenerator.generateRecord(tableName, columns, dbConfig, target, recordConfig,relationships,reverseRelationships);
+                        RecordGenerator.generateRecord(tableName, columns, dbConfig, target, recordConfig, relationships, reverseRelationships);
                         System.out.println(" Record generated for: " + tableName);
                     }
                 }
 
-
+                // Generate JDBI DAOs (updated)
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (daoConfig.isGenerate()) {
-                        DaoGenerator.generateDao(tableName, columns, dbConfig, target, relationships, reverseRelationships);
+                        DaoGenerator.generateDao(tableName, columns, dbConfig, target, daoConfig, relationships, reverseRelationships);
                         System.out.println(" DAO generated for: " + tableName);
                     }
                 }
 
+                // Generate Services (NEW)
+                try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
+                    if (serviceConfig.isGenerate()) {
+                        ServiceGenerator.generateService(tableName, columns, dbConfig, target, serviceConfig, relationships, reverseRelationships);
+                        System.out.println(" Service generated for: " + tableName);
+                    }
+                }
+
+                // Generate Mappers (existing code)
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (mapperConfig.isGenerate()) {
                         MapperGenerator.generateMapper(tableName, columns, dbConfig, target);
@@ -81,6 +95,7 @@ public class DbReader {
                     }
                 }
 
+                // Generate Repositories (existing code)
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (repositoryConfig.isGenerate()) {
                         RepositoryGenerator.generateRepository(tableName, columns, dbConfig, target);
@@ -93,6 +108,7 @@ public class DbReader {
             tables.close();
         }
     }
+ 
 
     private static boolean isIncluded(String tableName, List<String> includes, List<String> excludes) {
         for (String pattern : excludes) {

@@ -1,31 +1,53 @@
 package com.bsit.codegeneration.dao;
 
-import org.jdbi.v3.sqlobject.statement.SqlQuery;
-import org.jdbi.v3.sqlobject.statement.SqlUpdate;
-import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.config.RegisterRowMapper;
-import java.util.*;
-import com.bsit.codegeneration.record.Payment;
-import com.bsit.codegeneration.mapper.PaymentMapper;
+import org.jdbi.v3.sqlobject.statement.*;
+import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import java.util.List;
+import java.util.Optional;
+import com.bsit.codegeneration.entity.Payment;
 
-@RegisterRowMapper(PaymentMapper.class)
+@RegisterBeanMapper(Payment.class)
 public interface PaymentDao {
 
+    @SqlUpdate("INSERT INTO payment (payment_id, customer_id, staff_id, rental_id, amount, payment_date, last_update) VALUES (:payment_id, :customer_id, :staff_id, :rental_id, :amount, :payment_date, :last_update)")
+    @GetGeneratedKeys
+    @BindBean
+    public int insert(Payment entity) {
+    }
+
+    @SqlQuery("SELECT * FROM payment WHERE payment_id = :id")
+    @Bind("id")
+    public Payment findById(int id) {
+    }
+
     @SqlQuery("SELECT * FROM payment")
-    public List<Payment> findAll();
+    public List<Payment> findAll() {
+    }
 
-    @SqlQuery("SELECT * FROM payment WHERE id = :id")
-    public Optional<Payment> findById(@Bind("id") String id);
+    @SqlUpdate("UPDATE payment SET customer_id = :customer_id, staff_id = :staff_id, rental_id = :rental_id, amount = :amount, payment_date = :payment_date, last_update = :last_update WHERE payment_id = :payment_id")
+    @BindBean
+    public void update(Payment entity) {
+    }
 
-    @SqlUpdate("INSERT INTO payment (id, card_no, cost, cvv, email, expairy_date, user_id, id, cost, cardno, cvv, expairydate, userid, email) VALUES (:id, :card_no, :cost, :cvv, :email, :expairy_date, :user_id, :id, :cost, :cardno, :cvv, :expairydate, :userid, :email)")
-    @GetGeneratedKeys()
-    public String insert(@BindBean() Payment entity);
+    @SqlUpdate("DELETE FROM payment WHERE payment_id = :id")
+    @Bind("id")
+    public void deleteById(int id) {
+    }
 
-    @SqlUpdate("UPDATE payment SET id = :id, card_no = :card_no, cost = :cost, cvv = :cvv, email = :email, expairy_date = :expairy_date, user_id = :user_id, id = :id, cost = :cost, cardno = :cardno, cvv = :cvv, expairydate = :expairydate, userid = :userid, email = :email WHERE id = :id")
-    public int update(@BindBean() Payment entity);
+    @SqlQuery("SELECT * FROM payment WHERE customer_id = :id")
+    @Bind("id")
+    public List<Payment> findByCustomerId(int id) {
+    }
 
-    @SqlUpdate("DELETE FROM payment WHERE id = :id")
-    public int delete(@Bind("id") String id);
+    @SqlQuery("SELECT * FROM payment WHERE rental_id = :id")
+    @Bind("id")
+    public List<Payment> findByRentalId(int id) {
+    }
+
+    @SqlQuery("SELECT * FROM payment WHERE staff_id = :id")
+    @Bind("id")
+    public List<Payment> findByStaffId(int id) {
+    }
 }

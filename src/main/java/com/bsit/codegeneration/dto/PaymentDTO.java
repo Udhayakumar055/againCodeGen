@@ -1,158 +1,115 @@
 package com.bsit.codegeneration.dto;
 
+import java.time.LocalDateTime;
+
 public class PaymentDTO {
 
-    private String ID;
+    private CustomerDTO customer;
 
-    private String cardNo;
+    private RentalDTO rental;
 
-    private String cost;
+    private StaffDTO staff;
 
-    private String cvv;
+    private String paymentID;
 
-    private String email;
+    private Long amount;
 
-    private String expairyDate;
+    private java.time.LocalDateTime paymentDate;
 
-    private String userID;
+    private java.time.LocalDateTime lastUpdate;
 
-    private String cardno;
-
-    private String expairydate;
-
-    private String userid;
-
-    public String getID() {
-        return ID;
+    public CustomerDTO getCustomer() {
+        return customer;
     }
 
-    public void setID(String ID) {
-        this.ID = ID;
+    public void setCustomer(CustomerDTO customer) {
+        this.customer = customer;
     }
 
-    public String getCardNo() {
-        return cardNo;
+    public RentalDTO getRental() {
+        return rental;
     }
 
-    public void setCardNo(String cardNo) {
-        this.cardNo = cardNo;
+    public void setRental(RentalDTO rental) {
+        this.rental = rental;
     }
 
-    public String getCost() {
-        return cost;
+    public StaffDTO getStaff() {
+        return staff;
     }
 
-    public void setCost(String cost) {
-        this.cost = cost;
+    public void setStaff(StaffDTO staff) {
+        this.staff = staff;
     }
 
-    public String getCvv() {
-        return cvv;
+    public String getPaymentID() {
+        return paymentID;
     }
 
-    public void setCvv(String cvv) {
-        this.cvv = cvv;
+    public void setPaymentID(String paymentID) {
+        this.paymentID = paymentID;
     }
 
-    public String getEmail() {
-        return email;
+    public Long getAmount() {
+        return amount;
     }
 
-    public void setEmail(String email) {
-        this.email = email;
+    public void setAmount(Long amount) {
+        this.amount = amount;
     }
 
-    public String getExpairyDate() {
-        return expairyDate;
+    public java.time.LocalDateTime getPaymentDate() {
+        return paymentDate;
     }
 
-    public void setExpairyDate(String expairyDate) {
-        this.expairyDate = expairyDate;
+    public void setPaymentDate(java.time.LocalDateTime paymentDate) {
+        this.paymentDate = paymentDate;
     }
 
-    public String getUserID() {
-        return userID;
+    public java.time.LocalDateTime getLastUpdate() {
+        return lastUpdate;
     }
 
-    public void setUserID(String userID) {
-        this.userID = userID;
-    }
-
-    public String getCardno() {
-        return cardno;
-    }
-
-    public void setCardno(String cardno) {
-        this.cardno = cardno;
-    }
-
-    public String getExpairydate() {
-        return expairydate;
-    }
-
-    public void setExpairydate(String expairydate) {
-        this.expairydate = expairydate;
-    }
-
-    public String getUserid() {
-        return userid;
-    }
-
-    public void setUserid(String userid) {
-        this.userid = userid;
+    public void setLastUpdate(java.time.LocalDateTime lastUpdate) {
+        this.lastUpdate = lastUpdate;
     }
 
     public static class Builder {
 
         private PaymentDTO instance = new PaymentDTO();;
 
-        public Builder ID(String ID) {
-            instance.setID(ID);
+        public Builder customer(CustomerDTO customer) {
+            instance.setCustomer(customer);
             return this;
         }
 
-        public Builder cardNo(String cardNo) {
-            instance.setCardNo(cardNo);
+        public Builder rental(RentalDTO rental) {
+            instance.setRental(rental);
             return this;
         }
 
-        public Builder cost(String cost) {
-            instance.setCost(cost);
+        public Builder staff(StaffDTO staff) {
+            instance.setStaff(staff);
             return this;
         }
 
-        public Builder cvv(String cvv) {
-            instance.setCvv(cvv);
+        public Builder paymentID(String paymentID) {
+            instance.setPaymentID(paymentID);
             return this;
         }
 
-        public Builder email(String email) {
-            instance.setEmail(email);
+        public Builder amount(Long amount) {
+            instance.setAmount(amount);
             return this;
         }
 
-        public Builder expairyDate(String expairyDate) {
-            instance.setExpairyDate(expairyDate);
+        public Builder paymentDate(java.time.LocalDateTime paymentDate) {
+            instance.setPaymentDate(paymentDate);
             return this;
         }
 
-        public Builder userID(String userID) {
-            instance.setUserID(userID);
-            return this;
-        }
-
-        public Builder cardno(String cardno) {
-            instance.setCardno(cardno);
-            return this;
-        }
-
-        public Builder expairydate(String expairydate) {
-            instance.setExpairydate(expairydate);
-            return this;
-        }
-
-        public Builder userid(String userid) {
-            instance.setUserid(userid);
+        public Builder lastUpdate(java.time.LocalDateTime lastUpdate) {
+            instance.setLastUpdate(lastUpdate);
             return this;
         }
 
