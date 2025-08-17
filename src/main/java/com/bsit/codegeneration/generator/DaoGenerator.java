@@ -2,6 +2,7 @@ package com.bsit.codegeneration.generator;
 
 import com.bsit.codegeneration.config.*;
 import com.bsit.codegeneration.util.Relationship;
+import com.bsit.codegeneration.util.Relationship.Type;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.Modifier;
 import com.github.javaparser.ast.body.ClassOrInterfaceDeclaration;
@@ -13,205 +14,264 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 
 public class DaoGenerator {
 
-    public static void generateDao(String tableName, ResultSet columns, DatabaseConfig dbConfig, 
-                                  TargetConfig target, DaoConfig daoConfig,
-                                  List<Relationship> relationships, List<Relationship> reverseRelationships) 
+    private static class ColumnInfo {
+        String columnName;
+        String javaType;
+        String dbType;
+        boolean isAutoIncrement;
+        String defaultValue;
+        boolean isGenerated; // For insert/update exclusion
+        boolean isPrimaryKey;
+    }
+
+    public static void generateDao(String tableName, ResultSet columnsRs, DatabaseConfig dbConfig,
+                                   TargetConfig target, DaoConfig daoConfig,
+                                   List<Relationship> relationships, List<Relationship> reverseRelationships)
             throws IOException, SQLException {
 
         NamingStrategyConfig naming = dbConfig.getNamingStrategy();
         String rawClassName = stripPrefix(tableName, naming.getStripPrefixes());
-        String className = toCamelCase(rawClassName, naming.getUppercaseAcronyms(), true);
-        String daoClassName = className + "Dao";
-        String entityClassName = className; // POJO class name
-        String packageName = target.getBasePackage() + "." + target.getDaoPackage();
+        String entityClassName = toCamelCase(rawClassName, naming.getUppercaseAcronyms(), true);
+        String daoClassName = entityClassName + "Dao";
+        String packageName = target.getBasePackage() + ".dao";
 
         CompilationUnit cu = new CompilationUnit();
         cu.setPackageDeclaration(packageName);
 
-        // Add required JDBI imports
+        // Add JDBI imports
         cu.addImport("org.jdbi.v3.sqlobject.customizer.Bind");
         cu.addImport("org.jdbi.v3.sqlobject.customizer.BindBean");
-        cu.addImport("org.jdbi.v3.sqlobject.statement.*");
-        cu.addImport("org.jdbi.v3.sqlobject.config.RegisterBeanMapper");
+        cu.addImport("org.jdbi.v3.sqlobject.statement.GetGeneratedKeys");
+        cu.addImport("org.jdbi.v3.sqlobject.statement.SqlQuery");
+        cu.addImport("org.jdbi.v3.sqlobject.statement.SqlUpdate");
         cu.addImport("java.util.List");
-        cu.addImport("java.util.Optional");
-        
-        // Import entity class
+
+        // Import entity
         cu.addImport(target.getBasePackage() + ".entity." + entityClassName);
 
-        // Create DAO interface
-        ClassOrInterfaceDeclaration dao = cu.addInterface(daoClassName)
-                .setPublic(true);
+        // Create interface
+        ClassOrInterfaceDeclaration dao = cu.addInterface(daoClassName).setPublic(true);
 
-        // Add @RegisterBeanMapper annotation
-        dao.addSingleMemberAnnotation("RegisterBeanMapper", entityClassName + ".class");
-
-        // Collect column information
-        Map<String, String> columnInfo = new LinkedHashMap<>();
+        // Collect column info
+        List<ColumnInfo> columns = new ArrayList<>();
         String primaryKeyColumn = null;
-        String primaryKeyType = "int";
+        String primaryKeyCamel = null;
+        String primaryKeyType = "int"; // Hardcode to "int"
+        boolean hasAutoPk = false;
 
-        while (columns.next()) {
-            String colName = columns.getString("COLUMN_NAME");
-            String dbType = columns.getString("TYPE_NAME");
-            String javaType = mapDbTypeToJava(dbType);
-            
-            columnInfo.put(colName, javaType);
-            
-            // Detect primary key (typically first column with ID or ends with _id)
-            if (primaryKeyColumn == null && (colName.equalsIgnoreCase("id") || 
-                colName.toLowerCase().endsWith("_id") || colName.toLowerCase().contains("id"))) {
-                primaryKeyColumn = colName;
-                primaryKeyType = javaType;
+        // Get primary keys
+        Set<String> pkColumns = new HashSet<>();
+        DatabaseMetaData metaData = columnsRs.getStatement().getConnection().getMetaData();
+        try (ResultSet pks = metaData.getPrimaryKeys(null, dbConfig.getSchema(), tableName)) {
+            while (pks.next()) {
+                String pk = pks.getString("COLUMN_NAME");
+                pkColumns.add(pk);
+                if (primaryKeyColumn == null) {
+                    primaryKeyColumn = pk;
+                }
+            }
+        }
+
+        // Process columns
+        while (columnsRs.next()) {
+            ColumnInfo col = new ColumnInfo();
+            col.columnName = columnsRs.getString("COLUMN_NAME");
+            col.dbType = columnsRs.getString("TYPE_NAME");
+            col.javaType = mapDbTypeToJava(col.dbType);
+            col.isAutoIncrement = "YES".equals(columnsRs.getString("IS_AUTOINCREMENT"));
+            col.defaultValue = columnsRs.getString("COLUMN_DEF");
+            col.isPrimaryKey = pkColumns.contains(col.columnName);
+
+            col.isGenerated = col.isAutoIncrement ||
+                    (col.dbType != null && col.dbType.toLowerCase().contains("timestamp") &&
+                     col.defaultValue != null && col.defaultValue.toLowerCase().contains("current_timestamp"));
+
+            columns.add(col);
+
+            if (col.isPrimaryKey) {
+                hasAutoPk = col.isAutoIncrement || (col.defaultValue != null && col.defaultValue.toLowerCase().contains("nextval"));
             }
         }
 
         if (primaryKeyColumn == null) {
-            primaryKeyColumn = columnInfo.keySet().iterator().next(); // fallback to first column
+            primaryKeyColumn = "id";
         }
+        primaryKeyCamel = toCamelCase(primaryKeyColumn, naming.getUppercaseAcronyms(), false);
 
-        String pkFieldName = toCamelCase(primaryKeyColumn, naming.getUppercaseAcronyms(), false);
+        // Detect if join table
+        boolean isJoinTable = relationships.size() == 2 &&
+                relationships.stream().allMatch(r -> r.getType() == Type.MANY_TO_ONE) &&
+                columns.stream().filter(c -> !c.isGenerated).count() == 2;
 
-        // Generate CRUD methods
-        generateCrudMethods(dao, tableName, entityClassName, primaryKeyColumn, primaryKeyType, 
-                           pkFieldName, columnInfo, naming);
-
-        // Generate relationship methods
-        generateRelationshipMethods(dao, tableName, className, relationships, reverseRelationships, 
-                                   primaryKeyColumn, primaryKeyType, pkFieldName, naming, target);
+        if (isJoinTable) {
+            generateJoinDao(dao, tableName, entityClassName, columns, relationships, naming);
+        } else {
+            generateStandardDao(dao, tableName, entityClassName, columns, relationships, naming, primaryKeyColumn, hasAutoPk);
+        }
 
         // Write file
-        Path outputPath = Paths.get(target.getOutputDirectory(), 
-                                   packageName.replace(".", "/"), 
-                                   daoClassName + ".java");
+        Path outputPath = Paths.get(target.getOutputDirectory(), packageName.replace(".", "/"), daoClassName + ".java");
         Files.createDirectories(outputPath.getParent());
         Files.writeString(outputPath, cu.toString());
-        
-        System.out.println("Generated DAO: " + outputPath);
     }
 
-    private static void generateCrudMethods(ClassOrInterfaceDeclaration dao, String tableName, 
-                                          String entityClassName, String primaryKeyColumn, 
-                                          String primaryKeyType, String pkFieldName,
-                                          Map<String, String> columnInfo, NamingStrategyConfig naming) {
+    private static void generateJoinDao(ClassOrInterfaceDeclaration dao, String tableName, String entityClassName,
+                                         List<ColumnInfo> columns, List<Relationship> relationships,
+                                         NamingStrategyConfig naming) {
 
-        // CREATE - Insert method
-        MethodDeclaration insertMethod = dao.addMethod("insert", Modifier.Keyword.PUBLIC);
-        insertMethod.setType(primaryKeyType);
-        insertMethod.addSingleMemberAnnotation("SqlUpdate", 
-            "\"INSERT INTO " + tableName + " (" + String.join(", ", columnInfo.keySet()) + 
-            ") VALUES (:" + String.join(", :", columnInfo.keySet()) + ")\"");
-        insertMethod.addMarkerAnnotation("GetGeneratedKeys");
-        insertMethod.addParameter(entityClassName, "entity").addMarkerAnnotation("BindBean");
+        Relationship rel1 = relationships.get(0);
+        Relationship rel2 = relationships.get(1);
 
-        // READ - Find by ID
-        MethodDeclaration findByIdMethod = dao.addMethod("findById", Modifier.Keyword.PUBLIC);
-        findByIdMethod.setType(entityClassName);
-        findByIdMethod.addSingleMemberAnnotation("SqlQuery", 
-            "\"SELECT * FROM " + tableName + " WHERE " + primaryKeyColumn + " = :id\"");
-        findByIdMethod.addParameter(primaryKeyType, "id").addSingleMemberAnnotation("Bind", "\"id\"");
+        String fk1Column = rel1.getFkColumn();
+        String fk1Camel = toCamelCase(rel1.getRelatedTable(), naming.getUppercaseAcronyms(), false) + "Id";
+        String fk1Type = "int";
 
-        // READ - Find all
-        MethodDeclaration findAllMethod = dao.addMethod("findAll", Modifier.Keyword.PUBLIC);
-        findAllMethod.setType("List<" + entityClassName + ">");
-        findAllMethod.addSingleMemberAnnotation("SqlQuery", 
-            "\"SELECT * FROM " + tableName + "\"");
+        String fk2Column = rel2.getFkColumn();
+        String fk2Camel = toCamelCase(rel2.getRelatedTable(), naming.getUppercaseAcronyms(), false) + "Id";
+        String fk2Type = "int";
 
-        // UPDATE - Update method
-        List<String> updateClauses = new ArrayList<>();
-        for (String column : columnInfo.keySet()) {
-            if (!column.equals(primaryKeyColumn)) {
-                updateClauses.add(column + " = :" + column);
+        // Insert
+        MethodDeclaration insert = dao.addMethod("insert", Modifier.Keyword.PUBLIC);
+        insert.setType("void");
+        insert.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlUpdate"),
+                new StringLiteralExpr("INSERT INTO " + tableName + " (" + fk1Column + ", " + fk2Column + ") VALUES (:" + fk1Camel + ", :" + fk2Camel + ")")));
+        insert.addParameter(new Parameter().setType(fk1Type).setName(fk1Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk1Camel))));
+        insert.addParameter(new Parameter().setType(fk2Type).setName(fk2Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk2Camel))));
+
+        // Find by both
+        String rel1Class = toCamelCase(rel1.getRelatedTable(), naming.getUppercaseAcronyms(), true);
+        String rel2Class = toCamelCase(rel2.getRelatedTable(), naming.getUppercaseAcronyms(), true);
+        MethodDeclaration findByBoth = dao.addMethod("findBy" + rel1Class + "And" + rel2Class, Modifier.Keyword.PUBLIC);
+        findByBoth.setType(entityClassName);
+        findByBoth.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                new StringLiteralExpr("SELECT * FROM " + tableName + " WHERE " + fk1Column + " = :" + fk1Camel + " AND " + fk2Column + " = :" + fk2Camel)));
+        findByBoth.addParameter(new Parameter().setType(fk1Type).setName(fk1Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk1Camel))));
+        findByBoth.addParameter(new Parameter().setType(fk2Type).setName(fk2Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk2Camel))));
+
+        // Find by first
+        MethodDeclaration findByFirst = dao.addMethod("findBy" + rel1Class + "Id", Modifier.Keyword.PUBLIC);
+        findByFirst.setType("List<" + entityClassName + ">");
+        findByFirst.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                new StringLiteralExpr("SELECT * FROM " + tableName + " WHERE " + fk1Column + " = :" + fk1Camel)));
+        findByFirst.addParameter(new Parameter().setType(fk1Type).setName(fk1Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk1Camel))));
+
+        // Find by second
+        MethodDeclaration findBySecond = dao.addMethod("findBy" + rel2Class + "Id", Modifier.Keyword.PUBLIC);
+        findBySecond.setType("List<" + entityClassName + ">");
+        findBySecond.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                new StringLiteralExpr("SELECT * FROM " + tableName + " WHERE " + fk2Column + " = :" + fk2Camel)));
+        findBySecond.addParameter(new Parameter().setType(fk2Type).setName(fk2Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk2Camel))));
+
+        // Delete by both
+        MethodDeclaration delete = dao.addMethod("delete", Modifier.Keyword.PUBLIC);
+        delete.setType("void");
+        delete.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlUpdate"),
+                new StringLiteralExpr("DELETE FROM " + tableName + " WHERE " + fk1Column + " = :" + fk1Camel + " AND " + fk2Column + " = :" + fk2Camel)));
+        delete.addParameter(new Parameter().setType(fk1Type).setName(fk1Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk1Camel))));
+        delete.addParameter(new Parameter().setType(fk2Type).setName(fk2Camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fk2Camel))));
+    }
+
+    private static void generateStandardDao(ClassOrInterfaceDeclaration dao, String tableName, String entityClassName,
+                                             List<ColumnInfo> columns, List<Relationship> relationships,
+                                             NamingStrategyConfig naming, String primaryKeyColumn,
+                                             boolean hasAutoPk) {
+
+        // Insert: @BindBean if many fields, else individual @Bind
+        List<ColumnInfo> insertCols = columns.stream().filter(c -> !c.isGenerated && ! (hasAutoPk && c.isPrimaryKey)).toList();
+        String insertFields = String.join(", ", insertCols.stream().map(c -> c.columnName).toList());
+        String insertValues = String.join(", ", insertCols.stream().map(c -> ":" + toCamelCase(c.columnName, naming.getUppercaseAcronyms(), false)).toList());
+        String insertSql = "INSERT INTO " + tableName + " (" + insertFields + ") VALUES (" + insertValues + ")";
+
+        MethodDeclaration insert = dao.addMethod("insert", Modifier.Keyword.PUBLIC);
+        insert.setType(hasAutoPk ? "int" : "void");
+        if (hasAutoPk) insert.addMarkerAnnotation("GetGeneratedKeys");
+        insert.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlUpdate"), new StringLiteralExpr(insertSql)));
+
+        if (insertCols.size() > 3) {
+            insert.addParameter(new Parameter().setType(entityClassName).setName(entityClassName.toLowerCase()).addMarkerAnnotation("BindBean"));
+        } else {
+            for (ColumnInfo col : insertCols) {
+                String camel = toCamelCase(col.columnName, naming.getUppercaseAcronyms(), false);
+                insert.addParameter(new Parameter().setType(col.javaType).setName(camel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(camel))));
             }
         }
-        
-        MethodDeclaration updateMethod = dao.addMethod("update", Modifier.Keyword.PUBLIC);
-        updateMethod.setType("void");
-        updateMethod.addSingleMemberAnnotation("SqlUpdate", 
-            "\"UPDATE " + tableName + " SET " + String.join(", ", updateClauses) + 
-            " WHERE " + primaryKeyColumn + " = :" + primaryKeyColumn + "\"");
-        updateMethod.addParameter(entityClassName, "entity").addMarkerAnnotation("BindBean");
 
-        // DELETE - Delete by ID
-        MethodDeclaration deleteMethod = dao.addMethod("deleteById", Modifier.Keyword.PUBLIC);
-        deleteMethod.setType("void");
-        deleteMethod.addSingleMemberAnnotation("SqlUpdate", 
-            "\"DELETE FROM " + tableName + " WHERE " + primaryKeyColumn + " = :id\"");
-        deleteMethod.addParameter(primaryKeyType, "id").addSingleMemberAnnotation("Bind", "\"id\"");
-    }
+        // Find by ID
+        MethodDeclaration findById = dao.addMethod("findById", Modifier.Keyword.PUBLIC);
+        findById.setType(entityClassName);
+        findById.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                new StringLiteralExpr("SELECT * FROM " + tableName + " WHERE " + primaryKeyColumn + " = :id")));
+        findById.addParameter(new Parameter().setType("int").setName("id").addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr("id"))));
 
-    private static void generateRelationshipMethods(ClassOrInterfaceDeclaration dao, String tableName, 
-                                                   String className, List<Relationship> relationships, 
-                                                   List<Relationship> reverseRelationships,
-                                                   String primaryKeyColumn, String primaryKeyType, 
-                                                   String pkFieldName, NamingStrategyConfig naming, 
-                                                   TargetConfig target) {
+        // Find all
+        MethodDeclaration findAll = dao.addMethod("findAll", Modifier.Keyword.PUBLIC);
+        findAll.setType("List<" + entityClassName + ">");
+        findAll.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                new StringLiteralExpr("SELECT * FROM " + tableName)));
 
-        Set<String> generatedMethods = new HashSet<>();
+        // Update
+        List<ColumnInfo> updateCols = columns.stream().filter(c -> !c.isGenerated && !c.isPrimaryKey).toList();
+        List<String> setClauses = updateCols.stream()
+                .map(c -> c.columnName + " = :" + toCamelCase(c.columnName, naming.getUppercaseAcronyms(), false))
+                .toList();
+        String updateSql = "UPDATE " + tableName + " SET " + String.join(", ", setClauses) + " WHERE " + primaryKeyColumn + " = :id";
 
-        // Forward relationships (MANY_TO_ONE, ONE_TO_ONE)
+        MethodDeclaration update = dao.addMethod("update", Modifier.Keyword.PUBLIC);
+        update.setType("void");
+        update.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlUpdate"), new StringLiteralExpr(updateSql)));
+        update.addParameter(new Parameter().setType(entityClassName).setName(entityClassName.toLowerCase()).addMarkerAnnotation("BindBean"));
+
+        // Delete by ID
+        MethodDeclaration deleteById = dao.addMethod("deleteById", Modifier.Keyword.PUBLIC);
+        deleteById.setType("void");
+        deleteById.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlUpdate"),
+                new StringLiteralExpr("DELETE FROM " + tableName + " WHERE " + primaryKeyColumn + " = :id")));
+        deleteById.addParameter(new Parameter().setType("int").setName("id").addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr("id"))));
+
+        // Add unique findBy for each MANY_TO_ONE relationship
+        Set<String> addedRelations = new HashSet<>();
         for (Relationship rel : relationships) {
-            if (rel.getType() == Relationship.Type.MANY_TO_ONE || 
-                rel.getType() == Relationship.Type.ONE_TO_ONE) {
-                
-                String relatedTable = rel.getRelatedTable();
-                String relatedClass = toCamelCase(stripPrefix(relatedTable, naming.getStripPrefixes()),
-                                                 naming.getUppercaseAcronyms(), true);
-                String methodName = "findBy" + relatedClass + "Id";
-                
-                if (generatedMethods.add(methodName)) {
-                    MethodDeclaration method = dao.addMethod(methodName, Modifier.Keyword.PUBLIC);
-                    method.setType("List<" + className + ">");
-                    method.addSingleMemberAnnotation("SqlQuery", 
-                        "\"SELECT * FROM " + tableName + " WHERE " + rel.getFkColumn() + " = :id\"");
-                    method.addParameter(primaryKeyType, "id").addSingleMemberAnnotation("Bind", "\"id\"");
-                }
-            }
-        }
+            if (rel.getType() == Type.MANY_TO_ONE) {
+                String relName = toCamelCase(rel.getRelatedTable(), naming.getUppercaseAcronyms(), true) + "Id";
+                if (addedRelations.add(relName)) {
+                    String fkCamel = toCamelCase(rel.getFkColumn(), naming.getUppercaseAcronyms(), false);
 
-        // Reverse relationships (ONE_TO_MANY)
-        for (Relationship rel : reverseRelationships) {
-            if (rel.getType() == Relationship.Type.ONE_TO_MANY) {
-                String relatedTable = rel.getRelatedTable();
-                String relatedClass = toCamelCase(stripPrefix(relatedTable, naming.getStripPrefixes()),
-                                                 naming.getUppercaseAcronyms(), true);
-                String methodName = "findBy" + className + "Id";
-                
-                if (generatedMethods.add(methodName)) {
-                    MethodDeclaration method = dao.addMethod(methodName, Modifier.Keyword.PUBLIC);
-                    method.setType("List<" + className + ">");
-                    method.addSingleMemberAnnotation("SqlQuery", 
-                        "\"SELECT * FROM " + relatedTable + " WHERE " + rel.getFkColumn() + " = :id\"");
-                    method.addParameter(primaryKeyType, "id").addSingleMemberAnnotation("Bind", "\"id\"");
+                    MethodDeclaration findByRel = dao.addMethod("findBy" + relName, Modifier.Keyword.PUBLIC);
+                    findByRel.setType("List<" + entityClassName + ">");
+                    findByRel.addAnnotation(new SingleMemberAnnotationExpr(new Name("SqlQuery"),
+                            new StringLiteralExpr("SELECT * FROM " + tableName + " WHERE " + rel.getFkColumn() + " = :" + fkCamel)));
+                    findByRel.addParameter(new Parameter().setType("int").setName(fkCamel).addAnnotation(new SingleMemberAnnotationExpr(new Name("Bind"), new StringLiteralExpr(fkCamel))));
                 }
             }
         }
     }
 
-    // Utility methods (same as your existing ones)
     private static String stripPrefix(String name, List<String> prefixes) {
         for (String prefix : prefixes) {
-            if (name.startsWith(prefix)) return name.substring(prefix.length());
+            if (name != null && name.startsWith(prefix)) {
+                return name.substring(prefix.length());
+            }
         }
-        return name;
+        return name != null ? name : "";
     }
 
     private static String toCamelCase(String name, List<String> acronyms, boolean capitalizeFirst) {
         if (name == null || name.isEmpty()) return name;
-        
+
         String[] parts = name.toLowerCase().split("_");
         StringBuilder result = new StringBuilder();
-        
+
         for (int i = 0; i < parts.length; i++) {
             String part = parts[i];
             if (part.isEmpty()) continue;
-            
+
             if (acronyms.contains(part.toUpperCase())) {
                 result.append(part.toUpperCase());
             } else if (i == 0 && !capitalizeFirst) {
@@ -227,11 +287,15 @@ public class DaoGenerator {
     }
 
     private static String mapDbTypeToJava(String dbType) {
-        return switch (dbType.toUpperCase()) {
+        if (dbType == null) return "String";
+        dbType = dbType.toUpperCase();
+        return switch (dbType) {
             case "VARCHAR", "VARCHAR2", "CHAR", "TEXT", "CLOB" -> "String";
-            case "NUMBER", "DECIMAL", "NUMERIC", "FLOAT", "INT", "INTEGER", "SERIAL" -> "int";
+            case "NUMBER", "DECIMAL", "NUMERIC", "FLOAT" -> "java.math.BigDecimal";
+            case "INT", "INTEGER", "SMALLINT", "SERIAL" -> "int";
             case "BIGINT", "BIGSERIAL" -> "long";
-            case "DATE", "TIMESTAMP", "TIMESTAMPTZ" -> "java.sql.Timestamp";
+            case "DATE" -> "java.sql.Date";
+            case "TIMESTAMP", "TIMESTAMPTZ" -> "java.sql.Timestamp";
             case "BOOLEAN", "BOOL" -> "boolean";
             case "JSON", "JSONB" -> "String";
             default -> "String";

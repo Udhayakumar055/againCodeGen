@@ -2,57 +2,44 @@ package com.bsit.codegeneration.dao;
 
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.statement.*;
-import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import java.util.List;
-import java.util.Optional;
 import com.bsit.codegeneration.entity.Rental;
 
-@RegisterBeanMapper(Rental.class)
 public interface RentalDao {
 
-    @SqlUpdate("INSERT INTO rental (rental_id, rental_date, inventory_id, customer_id, return_date, staff_id, last_update) VALUES (:rental_id, :rental_date, :inventory_id, :customer_id, :return_date, :staff_id, :last_update)")
     @GetGeneratedKeys
-    @BindBean
-    public int insert(Rental entity) {
+    @SqlUpdate("INSERT INTO rental (inventory_id, customer_id, return_date, staff_id) VALUES (:inventoryID, :customerID, :returnDate, :staffID)")
+    public int insert(@BindBean Rental rental) {
     }
 
     @SqlQuery("SELECT * FROM rental WHERE rental_id = :id")
-    @Bind("id")
-    public Rental findById(int id) {
+    public Rental findById(@Bind("id") int id) {
     }
 
     @SqlQuery("SELECT * FROM rental")
     public List<Rental> findAll() {
     }
 
-    @SqlUpdate("UPDATE rental SET rental_date = :rental_date, inventory_id = :inventory_id, customer_id = :customer_id, return_date = :return_date, staff_id = :staff_id, last_update = :last_update WHERE rental_id = :rental_id")
-    @BindBean
-    public void update(Rental entity) {
+    @SqlUpdate("UPDATE rental SET inventory_id = :inventoryID, customer_id = :customerID, return_date = :returnDate, staff_id = :staffID WHERE rental_id = :id")
+    public void update(@BindBean Rental rental) {
     }
 
     @SqlUpdate("DELETE FROM rental WHERE rental_id = :id")
-    @Bind("id")
-    public void deleteById(int id) {
+    public void deleteById(@Bind("id") int id) {
     }
 
-    @SqlQuery("SELECT * FROM rental WHERE customer_id = :id")
-    @Bind("id")
-    public List<Rental> findByCustomerId(int id) {
+    @SqlQuery("SELECT * FROM rental WHERE customer_id = :customerID")
+    public List<Rental> findByCustomerId(@Bind("customerID") int customerID) {
     }
 
-    @SqlQuery("SELECT * FROM rental WHERE inventory_id = :id")
-    @Bind("id")
-    public List<Rental> findByInventoryId(int id) {
+    @SqlQuery("SELECT * FROM rental WHERE inventory_id = :inventoryID")
+    public List<Rental> findByInventoryId(@Bind("inventoryID") int inventoryID) {
     }
 
-    @SqlQuery("SELECT * FROM rental WHERE staff_id = :id")
-    @Bind("id")
-    public List<Rental> findByStaffId(int id) {
-    }
-
-    @SqlQuery("SELECT * FROM payment WHERE rental_id = :id")
-    @Bind("id")
-    public List<Rental> findByRentalId(int id) {
+    @SqlQuery("SELECT * FROM rental WHERE staff_id = :staffID")
+    public List<Rental> findByStaffId(@Bind("staffID") int staffID) {
     }
 }

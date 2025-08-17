@@ -2,47 +2,36 @@ package com.bsit.codegeneration.dao;
 
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.statement.*;
-import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import java.util.List;
-import java.util.Optional;
 import com.bsit.codegeneration.entity.City;
 
-@RegisterBeanMapper(City.class)
 public interface CityDao {
 
-    @SqlUpdate("INSERT INTO city (city_id, city, country_id, last_update) VALUES (:city_id, :city, :country_id, :last_update)")
     @GetGeneratedKeys
-    @BindBean
-    public int insert(City entity) {
+    @SqlUpdate("INSERT INTO city (city, country_id) VALUES (:city, :countryID)")
+    public int insert(@Bind("city") String city, @Bind("countryID") String countryID) {
     }
 
     @SqlQuery("SELECT * FROM city WHERE city_id = :id")
-    @Bind("id")
-    public City findById(int id) {
+    public City findById(@Bind("id") int id) {
     }
 
     @SqlQuery("SELECT * FROM city")
     public List<City> findAll() {
     }
 
-    @SqlUpdate("UPDATE city SET city = :city, country_id = :country_id, last_update = :last_update WHERE city_id = :city_id")
-    @BindBean
-    public void update(City entity) {
+    @SqlUpdate("UPDATE city SET city = :city, country_id = :countryID WHERE city_id = :id")
+    public void update(@BindBean City city) {
     }
 
     @SqlUpdate("DELETE FROM city WHERE city_id = :id")
-    @Bind("id")
-    public void deleteById(int id) {
+    public void deleteById(@Bind("id") int id) {
     }
 
-    @SqlQuery("SELECT * FROM city WHERE country_id = :id")
-    @Bind("id")
-    public List<City> findByCountryId(int id) {
-    }
-
-    @SqlQuery("SELECT * FROM address WHERE city_id = :id")
-    @Bind("id")
-    public List<City> findByCityId(int id) {
+    @SqlQuery("SELECT * FROM city WHERE country_id = :countryID")
+    public List<City> findByCountryId(@Bind("countryID") int countryID) {
     }
 }

@@ -2,47 +2,31 @@ package com.bsit.codegeneration.dao;
 
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.statement.*;
-import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import java.util.List;
-import java.util.Optional;
 import com.bsit.codegeneration.entity.FilmCategory;
 
-@RegisterBeanMapper(FilmCategory.class)
 public interface FilmCategoryDao {
 
-    @SqlUpdate("INSERT INTO film_category (film_id, category_id, last_update) VALUES (:film_id, :category_id, :last_update)")
-    @GetGeneratedKeys
-    @BindBean
-    public String insert(FilmCategory entity) {
+    @SqlUpdate("INSERT INTO film_category (category_id, film_id) VALUES (:categoryId, :filmId)")
+    public void insert(@Bind("categoryId") int categoryId, @Bind("filmId") int filmId) {
     }
 
-    @SqlQuery("SELECT * FROM film_category WHERE film_id = :id")
-    @Bind("id")
-    public FilmCategory findById(String id) {
+    @SqlQuery("SELECT * FROM film_category WHERE category_id = :categoryId AND film_id = :filmId")
+    public FilmCategory findByCategoryAndFilm(@Bind("categoryId") int categoryId, @Bind("filmId") int filmId) {
     }
 
-    @SqlQuery("SELECT * FROM film_category")
-    public List<FilmCategory> findAll() {
+    @SqlQuery("SELECT * FROM film_category WHERE category_id = :categoryId")
+    public List<FilmCategory> findByCategoryId(@Bind("categoryId") int categoryId) {
     }
 
-    @SqlUpdate("UPDATE film_category SET category_id = :category_id, last_update = :last_update WHERE film_id = :film_id")
-    @BindBean
-    public void update(FilmCategory entity) {
+    @SqlQuery("SELECT * FROM film_category WHERE film_id = :filmId")
+    public List<FilmCategory> findByFilmId(@Bind("filmId") int filmId) {
     }
 
-    @SqlUpdate("DELETE FROM film_category WHERE film_id = :id")
-    @Bind("id")
-    public void deleteById(String id) {
-    }
-
-    @SqlQuery("SELECT * FROM film_category WHERE category_id = :id")
-    @Bind("id")
-    public List<FilmCategory> findByCategoryId(String id) {
-    }
-
-    @SqlQuery("SELECT * FROM film_category WHERE film_id = :id")
-    @Bind("id")
-    public List<FilmCategory> findByFilmId(String id) {
+    @SqlUpdate("DELETE FROM film_category WHERE category_id = :categoryId AND film_id = :filmId")
+    public void delete(@Bind("categoryId") int categoryId, @Bind("filmId") int filmId) {
     }
 }

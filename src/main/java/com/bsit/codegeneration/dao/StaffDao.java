@@ -2,52 +2,40 @@ package com.bsit.codegeneration.dao;
 
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.statement.*;
-import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import java.util.List;
-import java.util.Optional;
 import com.bsit.codegeneration.entity.Staff;
 
-@RegisterBeanMapper(Staff.class)
 public interface StaffDao {
 
-    @SqlUpdate("INSERT INTO staff (staff_id, first_name, last_name, address_id, picture, email, store_id, active, username, password, last_update) VALUES (:staff_id, :first_name, :last_name, :address_id, :picture, :email, :store_id, :active, :username, :password, :last_update)")
     @GetGeneratedKeys
-    @BindBean
-    public int insert(Staff entity) {
+    @SqlUpdate("INSERT INTO staff (first_name, last_name, address_id, picture, email, store_id, active, username, password) VALUES (:firstName, :lastName, :addressID, :picture, :email, :storeID, :active, :username, :password)")
+    public int insert(@BindBean Staff staff) {
     }
 
     @SqlQuery("SELECT * FROM staff WHERE staff_id = :id")
-    @Bind("id")
-    public Staff findById(int id) {
+    public Staff findById(@Bind("id") int id) {
     }
 
     @SqlQuery("SELECT * FROM staff")
     public List<Staff> findAll() {
     }
 
-    @SqlUpdate("UPDATE staff SET first_name = :first_name, last_name = :last_name, address_id = :address_id, picture = :picture, email = :email, store_id = :store_id, active = :active, username = :username, password = :password, last_update = :last_update WHERE staff_id = :staff_id")
-    @BindBean
-    public void update(Staff entity) {
+    @SqlUpdate("UPDATE staff SET first_name = :firstName, last_name = :lastName, address_id = :addressID, picture = :picture, email = :email, store_id = :storeID, active = :active, username = :username, password = :password WHERE staff_id = :id")
+    public void update(@BindBean Staff staff) {
     }
 
     @SqlUpdate("DELETE FROM staff WHERE staff_id = :id")
-    @Bind("id")
-    public void deleteById(int id) {
+    public void deleteById(@Bind("id") int id) {
     }
 
-    @SqlQuery("SELECT * FROM staff WHERE address_id = :id")
-    @Bind("id")
-    public List<Staff> findByAddressId(int id) {
+    @SqlQuery("SELECT * FROM staff WHERE address_id = :addressID")
+    public List<Staff> findByAddressId(@Bind("addressID") int addressID) {
     }
 
-    @SqlQuery("SELECT * FROM staff WHERE store_id = :id")
-    @Bind("id")
-    public List<Staff> findByStoreId(int id) {
-    }
-
-    @SqlQuery("SELECT * FROM payment WHERE staff_id = :id")
-    @Bind("id")
-    public List<Staff> findByStaffId(int id) {
+    @SqlQuery("SELECT * FROM staff WHERE store_id = :storeID")
+    public List<Staff> findByStoreId(@Bind("storeID") int storeID) {
     }
 }

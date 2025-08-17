@@ -2,42 +2,32 @@ package com.bsit.codegeneration.dao;
 
 import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindBean;
-import org.jdbi.v3.sqlobject.statement.*;
-import org.jdbi.v3.sqlobject.config.RegisterBeanMapper;
+import org.jdbi.v3.sqlobject.statement.GetGeneratedKeys;
+import org.jdbi.v3.sqlobject.statement.SqlQuery;
+import org.jdbi.v3.sqlobject.statement.SqlUpdate;
 import java.util.List;
-import java.util.Optional;
 import com.bsit.codegeneration.entity.Category;
 
-@RegisterBeanMapper(Category.class)
 public interface CategoryDao {
 
-    @SqlUpdate("INSERT INTO category (category_id, name, last_update) VALUES (:category_id, :name, :last_update)")
     @GetGeneratedKeys
-    @BindBean
-    public int insert(Category entity) {
+    @SqlUpdate("INSERT INTO category (name) VALUES (:name)")
+    public int insert(@Bind("name") String name) {
     }
 
     @SqlQuery("SELECT * FROM category WHERE category_id = :id")
-    @Bind("id")
-    public Category findById(int id) {
+    public Category findById(@Bind("id") int id) {
     }
 
     @SqlQuery("SELECT * FROM category")
     public List<Category> findAll() {
     }
 
-    @SqlUpdate("UPDATE category SET name = :name, last_update = :last_update WHERE category_id = :category_id")
-    @BindBean
-    public void update(Category entity) {
+    @SqlUpdate("UPDATE category SET name = :name WHERE category_id = :id")
+    public void update(@BindBean Category category) {
     }
 
     @SqlUpdate("DELETE FROM category WHERE category_id = :id")
-    @Bind("id")
-    public void deleteById(int id) {
-    }
-
-    @SqlQuery("SELECT * FROM film_category WHERE category_id = :id")
-    @Bind("id")
-    public List<Category> findByCategoryId(int id) {
+    public void deleteById(@Bind("id") int id) {
     }
 }
