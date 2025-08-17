@@ -1,17 +1,16 @@
 package com.bsit.codegeneration.db;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
-import java.util.stream.Collectors;
+
 import com.bsit.codegeneration.config.*;
-import com.bsit.codegeneration.generator.DaoGenerator;
-import com.bsit.codegeneration.generator.DtoGenerator;
-import com.bsit.codegeneration.generator.MapperGenerator;
-import com.bsit.codegeneration.generator.RecordGenerator;
-import com.bsit.codegeneration.generator.RepositoryGenerator;
-import com.bsit.codegeneration.generator.ServiceGenerator;
+import com.bsit.codegeneration.generator.*;
 import com.bsit.codegeneration.util.Relationship;
-import com.bsit.codegeneration.util.Relationship.Type;
+import static com.bsit.codegeneration.util.Relationship.Type;
 
 public class DbReader {
 
@@ -22,7 +21,7 @@ public class DbReader {
                                     DaoConfig daoConfig,
                                     MapperConfig mapperConfig,
                                     RepositoryConfig repositoryConfig,
-                                    ServiceConfig serviceConfig) throws Exception { // Added ServiceConfig
+                                    ServiceConfig serviceConfig) throws Exception {
 
         Class.forName(dbConfig.getDriver());
 
@@ -38,6 +37,9 @@ public class DbReader {
             int count = 0;
             Map<String, List<Relationship>> allRelationships = readRelationships(conn, schema);
 
+            // Collect all table information first
+            Map<String, Map<String, String>> allTableColumns = new HashMap<>();
+            
             while (tables.next()) {
                 String tableName = tables.getString("TABLE_NAME");
                 if (processedTables.contains(tableName.toLowerCase())) continue;
@@ -57,7 +59,18 @@ public class DbReader {
                 List<Relationship> reverseRelationships = dtoConfig.isIncludeReverseRelationships()
                         ? getReverseRelationships(metaData, schema, tableName) : Collections.emptyList();
 
-                // Generate DTOs and Records (existing code)
+                // Collect column information
+                Map<String, String> columnInfo = new HashMap<>();
+                try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
+                    while (columns.next()) {
+                        String colName = columns.getString("COLUMN_NAME");
+                        String dbType = columns.getString("TYPE_NAME");
+                        columnInfo.put(colName, dbType);
+                    }
+                }
+                allTableColumns.put(tableName, columnInfo);
+
+                // Generate DTOs and Records
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (dtoConfig.isGenerate()) {
                         DtoGenerator.generateDto(tableName, columns, dbConfig, target, dtoConfig, relationships, reverseRelationships);
@@ -71,7 +84,7 @@ public class DbReader {
                     }
                 }
 
-                // Generate JDBI DAOs (updated)
+                // Generate DAOs
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (daoConfig.isGenerate()) {
                         DaoGenerator.generateDao(tableName, columns, dbConfig, target, daoConfig, relationships, reverseRelationships);
@@ -79,15 +92,7 @@ public class DbReader {
                     }
                 }
 
-                // Generate Services (NEW)
-                try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
-                    if (serviceConfig.isGenerate()) {
-                        ServiceGenerator.generateService(tableName, columns, dbConfig, target, serviceConfig, relationships, reverseRelationships);
-                        System.out.println(" Service generated for: " + tableName);
-                    }
-                }
-
-                // Generate Mappers (existing code)
+                // Generate Mappers
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (mapperConfig.isGenerate()) {
                         MapperGenerator.generateMapper(tableName, columns, dbConfig, target);
@@ -95,7 +100,7 @@ public class DbReader {
                     }
                 }
 
-                // Generate Repositories (existing code)
+                // Generate Repositories
                 try (ResultSet columns = metaData.getColumns(null, schema, tableName, "%")) {
                     if (repositoryConfig.isGenerate()) {
                         RepositoryGenerator.generateRepository(tableName, columns, dbConfig, target);
@@ -104,12 +109,20 @@ public class DbReader {
                 }
             }
 
+            // Generate Business Domain Services (NEW APPROACH)
+            if (serviceConfig.isGenerate()) {
+                ServiceGenerator.generateBusinessDomainServices(allTableColumns, allRelationships, 
+                                                              dbConfig, target, serviceConfig);
+                System.out.println(" Business Domain Services generated");
+            }
+
             System.out.println(" Total processed tables: " + count);
             tables.close();
         }
     }
- 
 
+    // ... rest of existing methods remain the same ...
+    
     private static boolean isIncluded(String tableName, List<String> includes, List<String> excludes) {
         for (String pattern : excludes) {
             if (tableName.matches(pattern)) return false;
@@ -155,9 +168,9 @@ public class DbReader {
             try (ResultSet fks = metaData.getImportedKeys(null, schema, tableName)) {
                 List<Relationship> currentRels = new ArrayList<>();
                 while (fks.next()) {
-                    String pkTable = fks.getString("PKTABLE_NAME");//parent table
-                    String fkColumn = fks.getString("FKCOLUMN_NAME");//foreign key
-                    String pkColumn = fks.getString("PKCOLUMN_NAME");//parent primary key
+                    String pkTable = fks.getString("PKTABLE_NAME");
+                    String fkColumn = fks.getString("FKCOLUMN_NAME");
+                    String pkColumn = fks.getString("PKCOLUMN_NAME");
                     Relationship rel = new Relationship(pkTable, pkColumn, fkColumn, false, Type.MANY_TO_ONE, null);
                     currentRels.add(rel);
 

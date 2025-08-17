@@ -88,7 +88,7 @@ generator:
     generate-bulk-operations: false
 
   mapper:
-    generate: true
+    generate: false
     use-row-mapper: true
     use-resultset-mapper: false
     mapper-style: "jdbi"  # Changed from "spring" to "jdbi"
